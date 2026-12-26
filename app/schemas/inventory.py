@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
-
+from datetime import date
 
 class IngredientCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -8,7 +8,8 @@ class IngredientCreate(BaseModel):
     quantity_value: Optional[float] = Field(default=None, gt=0)
     quantity_unit: Optional[str] = Field(default=None, max_length=30)
     condition: str = "Unknown"
-
+    low_stock_threshold: Optional[float] = Field(default=None, gt=0)
+    expiry_date: Optional[date] = None
 
 class IngredientUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
@@ -16,7 +17,7 @@ class IngredientUpdate(BaseModel):
     quantity_value: Optional[float] = Field(default=None, gt=0)
     quantity_unit: Optional[str] = Field(default=None, max_length=30)
     condition: Optional[str] = None
-
+    low_stock_threshold: Optional[float] = Field(default=None, gt=0)
 
 class IngredientResponse(BaseModel):
     id: int
@@ -27,7 +28,7 @@ class IngredientResponse(BaseModel):
     confidence: Optional[float]
     condition: str
     source: str
-
+    low_stock_threshold: Optional[float]
     model_config = ConfigDict(from_attributes=True)
 
 

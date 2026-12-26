@@ -19,6 +19,8 @@ from app.schemas.inventory import (
 
 from app.services.gemini_service import GeminiService
 from sqlalchemy.exc import SQLAlchemyError
+from datetime import date, timedelta
+from fastapi import Query
 
 router = APIRouter(
     prefix="/ingredients",
@@ -158,6 +160,45 @@ def get_ingredients(
 
     return ingredients
 
+@router.get("/low-stock", response_model=list[IngredientResponse])
+def get_low_stock_ingredients(db: Session = Depends(get_db)):
+
+    ingredients = db.query(IngredientModel).filter(
+        IngredientModel.quantity_value.isnot(None),
+        IngredientModel.low_stock_threshold.isnot(None),
+        IngredientModel.quantity_value <= IngredientModel.low_stock_threshold
+    ).all()
+
+    return ingredients
+
+@router.get("/expiry")
+def get_expiry_status(
+    days: int = Query(default=3, ge=0, le=365),
+    db: Session = Depends(get_db)
+):
+    today = date.today()
+    upcoming_date = today + timedelta(days=days)
+
+    ingredients = db.query(IngredientModel).filter(
+        IngredientModel.expiry_date.isnot(None)
+    ).all()
+
+    expired = []
+    expiring_soon = []
+
+    for ingredient in ingredients:
+        item = IngredientResponse.model_validate(ingredient).model_dump()
+
+        if ingredient.expiry_date < today:
+            expired.append(item)
+
+        elif ingredient.expiry_date <= upcoming_date:
+            expiring_soon.append(item)
+
+    return {
+        "expired": expired,
+        "expiring_soon": expiring_soon
+    }
 
 # ---------------------------------
 # 4. Get ingredient by ID
