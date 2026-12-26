@@ -93,3 +93,9 @@ coverage.xml
 # Documentation Build
 site/
 docs/_build/
+
+# Local Database
+fridge.db
+*.db
+*.sqlite
+*.sqlite3

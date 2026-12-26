@@ -2,6 +2,13 @@ from fastapi import FastAPI
 
 from app.routes import gemini, ingredients
 
+from app.database import engine, Base
+from app.models.ingredient import Ingredient
+
+# Create database tables
+Base.metadata.create_all(bind=engine)
+
+
 app = FastAPI(
     title="Fridge-to-Meal Planner",
     description="AI-powered meal planning application",
