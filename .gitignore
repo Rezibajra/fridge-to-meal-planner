@@ -1,0 +1,95 @@
+# ==========================================
+# FRIDGE-TO-MEAL PLANNER
+# Python + FastAPI + Gemini API
+# ==========================================
+
+# Virtual Environments
+venv/
+env/
+.venv/
+ENV/
+
+# Environment Variables and Secrets
+.env
+.env.*
+!.env.example
+
+# Python Cache Files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Python Build and Distribution
+build/
+dist/
+.eggs/
+*.egg-info/
+wheels/
+pip-wheel-metadata/
+
+# Testing and Coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Type Checking and Linting
+.mypy_cache/
+.dmypy.json
+.pyre/
+.ruff_cache/
+
+# IDE and Editor Settings
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Operating System Files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# Application Logs
+*.log
+logs/
+
+# Temporary Files
+*.tmp
+*.bak
+*.temp
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# FastAPI / Uvicorn
+uvicorn.log
+
+# Database Files (Local Development)
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploads and Generated Files
+uploads/
+temp/
+tmp/
+
+# Test Artifacts
+test-results/
+coverage.xml
+
+# Backup Files
+*.old
+*.orig
+*.rej
+
+# Documentation Build
+site/
+docs/_build/
