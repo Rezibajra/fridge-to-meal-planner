@@ -7,26 +7,38 @@ router = APIRouter(
     tags=["Ingredients"]
 )
 
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
+ALLOWED_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+]
+
 
 @router.post("/extract")
 async def extract_ingredients(
     image: UploadFile = File(...)
 ):
 
-    allowed_types = ["image/jpeg", "image/png", "image/webp"]
-
-    if image.content_type not in allowed_types:
+    if image.content_type not in ALLOWED_TYPES:
         raise HTTPException(
             status_code=400,
             detail="Only JPEG, PNG and WEBP images are allowed."
         )
 
-    image_bytes = await image.read()
+    image_bytes = await image.read(MAX_FILE_SIZE + 1)
 
     if not image_bytes:
         raise HTTPException(
             status_code=400,
             detail="Uploaded image is empty."
+        )
+
+    if len(image_bytes) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="Image size must not exceed 10 MB."
         )
 
     try:
@@ -39,11 +51,20 @@ async def extract_ingredients(
 
         return {
             "status": "success",
-            "ingredients": result
+            "ingredients": [
+                ingredient.model_dump()
+                for ingredient in result.ingredients
+            ]
         }
 
-    except Exception as e:
+    except HTTPException:
+        raise
+
+    except Exception:
         raise HTTPException(
-            status_code=500,
-            detail=str(e)
+            status_code=502,
+            detail="Ingredient extraction failed. Please try again."
         )
+
+    finally:
+        await image.close()

@@ -1,12 +1,15 @@
+import base64
+
 from google import genai
-from google.genai import types
 
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.schemas.ingredient import IngredientExtraction
 
 
 class GeminiService:
 
     def __init__(self):
+
         if not GEMINI_API_KEY:
             raise ValueError("Gemini API key is missing!")
 
@@ -18,40 +21,37 @@ class GeminiService:
 
         interaction = self.client.interactions.create(
             model=GEMINI_MODEL,
-            input=prompt
+            input=prompt,
+            store=False
         )
 
         return interaction.output_text
 
-    def extract_ingredients(self, image_bytes: bytes, mime_type: str):
+    def extract_ingredients(
+        self,
+        image_bytes: bytes,
+        mime_type: str
+    ):
+
+        image_base64 = base64.b64encode(
+            image_bytes
+        ).decode("utf-8")
 
         prompt = """
-        Analyze this refrigerator image and identify all visible food
-        ingredients.
-
-        Return the results in JSON format with the following structure:
-
-        {
-            "ingredients": [
-                {
-                    "name": "ingredient name",
-                    "quantity": "estimated quantity",
-                    "confidence": 0.95,
-                    "condition": "Fresh/Overripe/Unclear"
-                }
-            ]
-        }
+        Analyze the refrigerator image and identify all visible
+        food ingredients.
 
         Instructions:
-        - Identify only ingredients that are visibly present.
-        - Do not invent or assume hidden ingredients.
-        - If quantity cannot be estimated, return "Unknown".
-        - If condition cannot be determined, return "Unknown".
-        - Confidence must be a number between 0 and 1.
-        - Return valid JSON only.
+        1. Identify only ingredients that are actually visible.
+        2. Do not invent or assume hidden ingredients.
+        3. Estimate quantities only when reasonably possible.
+        4. Use Unknown when quantity cannot be estimated.
+        5. Use Unknown when condition cannot be determined.
+        6. Assign a confidence score between 0 and 1.
+        7. If no ingredients are identifiable, return an empty list.
         """
 
-        response = self.client.interactions.create(
+        interaction = self.client.interactions.create(
             model=GEMINI_MODEL,
             input=[
                 {
@@ -60,10 +60,20 @@ class GeminiService:
                 },
                 {
                     "type": "image",
-                    "mime_type": mime_type,
-                    "data": image_bytes
+                    "data": image_base64,
+                    "mime_type": mime_type
                 }
-            ]
+            ],
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": IngredientExtraction.model_json_schema()
+            },
+            store=False
         )
 
-        return response.output_text
+        result = IngredientExtraction.model_validate_json(
+            interaction.output_text
+        )
+
+        return result
