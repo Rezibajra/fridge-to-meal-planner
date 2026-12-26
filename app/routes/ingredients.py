@@ -13,11 +13,12 @@ from app.models.ingredient import Ingredient as IngredientModel
 from app.schemas.inventory import (
     IngredientCreate,
     IngredientUpdate,
-    IngredientResponse
+    IngredientResponse,
+    IngredientConsume
 )
 
 from app.services.gemini_service import GeminiService
-
+from sqlalchemy.exc import SQLAlchemyError
 
 router = APIRouter(
     prefix="/ingredients",
@@ -40,50 +41,81 @@ ALLOWED_TYPES = [
 
 @router.post("/extract")
 async def extract_ingredients(
-    image: UploadFile = File(...)
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db)
 ):
-
     if image.content_type not in ALLOWED_TYPES:
         raise HTTPException(
             status_code=400,
             detail="Only JPEG, PNG and WEBP images are allowed."
         )
 
-    image_bytes = await image.read(MAX_FILE_SIZE + 1)
-
-    if not image_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded image is empty."
-        )
-
-    if len(image_bytes) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="Image size must not exceed 10 MB."
-        )
-
     try:
-        gemini = GeminiService()
+        image_bytes = await image.read(MAX_FILE_SIZE + 1)
 
-        result = gemini.extract_ingredients(
-            image_bytes=image_bytes,
-            mime_type=image.content_type
-        )
+        if not image_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image is empty."
+            )
 
+        if len(image_bytes) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Image size must not exceed 10 MB."
+            )
+
+        # Step 1: Extract ingredients using Gemini
+        try:
+            gemini = GeminiService()
+
+            result = gemini.extract_ingredients(
+                image_bytes=image_bytes,
+                mime_type=image.content_type
+            )
+
+        except Exception:
+            raise HTTPException(
+                status_code=502,
+                detail="Ingredient extraction failed. Please try again."
+            )
+
+        # Step 2: Convert AI results into database records
+        db_ingredients = [
+            IngredientModel(
+                name=item.name,
+                quantity=item.quantity,
+                confidence=item.confidence,
+                condition=item.condition,
+                source="ai"
+            )
+            for item in result.ingredients
+        ]
+
+        # Step 3: Save ingredients to SQLite
+        try:
+            db.add_all(db_ingredients)
+            db.commit()
+
+            for ingredient in db_ingredients:
+                db.refresh(ingredient)
+
+        except SQLAlchemyError:
+            db.rollback()
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to save ingredients to the database."
+            )
+
+        # Step 4: Return saved ingredients
         return {
             "status": "success",
+            "message": "Ingredients extracted and saved successfully.",
             "ingredients": [
-                ingredient.model_dump()
-                for ingredient in result.ingredients
+                IngredientResponse.model_validate(item).model_dump()
+                for item in db_ingredients
             ]
         }
-
-    except Exception:
-        raise HTTPException(
-            status_code=502,
-            detail="Ingredient extraction failed. Please try again."
-        )
 
     finally:
         await image.close()
@@ -216,3 +248,56 @@ def delete_ingredient(
     return {
         "message": "Ingredient deleted successfully."
     }
+
+@router.post("/{ingredient_id}/consume", response_model=IngredientResponse)
+def consume_ingredient(
+    ingredient_id: int,
+    data: IngredientConsume,
+    db: Session = Depends(get_db)
+):
+    # Find ingredient
+    ingredient = db.query(IngredientModel).filter(
+        IngredientModel.id == ingredient_id
+    ).first()
+
+    if not ingredient:
+        raise HTTPException(
+            status_code=404,
+            detail="Ingredient not found."
+        )
+
+    # Check whether quantity is available
+    if ingredient.quantity_value is None:
+        raise HTTPException(
+            status_code=400,
+            detail="This ingredient does not have a numeric quantity."
+        )
+
+    # Prevent consuming more than available
+    if data.quantity_used > ingredient.quantity_value:
+        raise HTTPException(
+            status_code=400,
+            detail="Insufficient ingredient quantity."
+        )
+
+    # Reduce available quantity
+    ingredient.quantity_value -= data.quantity_used
+
+    # Update the display quantity
+    unit = ingredient.quantity_unit or ""
+    ingredient.quantity = (
+        f"{ingredient.quantity_value:g} {unit}".strip()
+    )
+
+    try:
+        db.commit()
+        db.refresh(ingredient)
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update ingredient quantity."
+        )
+
+    return ingredient
