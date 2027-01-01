@@ -7,7 +7,7 @@ from app.database import get_db
 from app.models.ingredient import Ingredient as IngredientModel
 from app.schemas.recipe import MealPlanResponse
 from app.services.gemini_service import GeminiService
-
+from sqlalchemy import func
 
 router = APIRouter(
     prefix="/meal-planner",
@@ -57,20 +57,47 @@ async def create_meal_plan(
 
         # Step 3: Save extracted ingredients to database
         available_ingredients = []
+        seen_names = set()
 
         for item in extraction.ingredients:
-            ingredient = IngredientModel(
-                name=item.name,
-                quantity=item.quantity,
-                confidence=item.confidence,
-                condition=item.condition,
-                source="ai"
-            )
+            ingredient_name = item.name.strip()
+            normalized_name = ingredient_name.lower()
 
-            db.add(ingredient)
+            # Prevent duplicates within the uploaded image
+            if normalized_name in seen_names:
+                continue
 
+            seen_names.add(normalized_name)
+
+            # Check whether this ingredient already exists
+            existing_ingredient = db.query(IngredientModel).filter(
+                func.lower(func.trim(IngredientModel.name)) == normalized_name
+            ).first()
+
+            if existing_ingredient:
+
+                # Update existing AI-detected inventory records
+                if existing_ingredient.source == "ai":
+                    existing_ingredient.quantity = item.quantity
+                    existing_ingredient.confidence = item.confidence
+                    existing_ingredient.condition = item.condition
+
+            else:
+
+                # Create a new record if the ingredient doesn't exist
+                ingredient = IngredientModel(
+                    name=ingredient_name,
+                    quantity=item.quantity,
+                    confidence=item.confidence,
+                    condition=item.condition,
+                    source="ai"
+                )
+
+                db.add(ingredient)
+
+            # Include every detected ingredient for recipe generation
             available_ingredients.append({
-                "name": item.name,
+                "name": ingredient_name,
                 "quantity": item.quantity
             })
 
