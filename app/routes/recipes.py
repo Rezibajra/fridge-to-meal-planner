@@ -6,6 +6,8 @@ from app.models.ingredient import Ingredient as IngredientModel
 from app.schemas.recipe import RecipeRequest, RecipeRecommendations
 from app.services.gemini_service import GeminiService
 from datetime import date
+from app.models.recipe import RecipeHistory
+from app.schemas.recipe import RecipeHistoryResponse, FavoriteUpdate
 
 router = APIRouter(
     prefix="/recipes",
@@ -71,3 +73,89 @@ def recommend_recipes(
             status_code=502,
             detail="Failed to generate recipe recommendations. Please try again."
         )
+
+@router.get("/history", response_model=list[RecipeHistoryResponse])
+def get_recipe_history(db: Session = Depends(get_db)):
+
+    recipes = db.query(RecipeHistory).order_by(
+        RecipeHistory.created_at.desc()
+    ).all()
+
+    return recipes
+
+@router.get("/history/{recipe_id}", response_model=RecipeHistoryResponse)
+def get_recipe_history_by_id(
+    recipe_id: int,
+    db: Session = Depends(get_db)
+):
+    recipe = db.query(RecipeHistory).filter(
+        RecipeHistory.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=404,
+            detail="Recipe not found"
+        )
+
+    return recipe
+
+@router.delete("/history/{recipe_id}")
+def delete_recipe_history(
+    recipe_id: int,
+    db: Session = Depends(get_db)
+):
+    recipe = db.query(RecipeHistory).filter(
+        RecipeHistory.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=404,
+            detail="Recipe not found"
+        )
+
+    db.delete(recipe)
+    db.commit()
+
+    return {
+        "message": "Recipe deleted successfully",
+        "recipe_id": recipe_id
+    }
+
+@router.patch("/history/{recipe_id}/favorite")
+def update_recipe_favorite(
+    recipe_id: int,
+    favorite_data: FavoriteUpdate,
+    db: Session = Depends(get_db)
+):
+    recipe = db.query(RecipeHistory).filter(
+        RecipeHistory.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=404,
+            detail="Recipe not found"
+        )
+
+    recipe.is_favorite = favorite_data.is_favorite
+
+    db.commit()
+    db.refresh(recipe)
+
+    return {
+        "message": "Recipe favorite status updated successfully",
+        "recipe_id": recipe_id,
+        "is_favorite": recipe.is_favorite
+    }
+
+@router.get("/favorites", response_model=list[RecipeHistoryResponse])
+def get_favorite_recipes(db: Session = Depends(get_db)):
+    favorite_recipes = db.query(RecipeHistory).filter(
+        RecipeHistory.is_favorite == True
+    ).order_by(
+        RecipeHistory.created_at.desc()
+    ).all()
+
+    return favorite_recipes

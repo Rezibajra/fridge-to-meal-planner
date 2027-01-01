@@ -145,6 +145,22 @@ async def create_meal_plan(
             max_prep_time_minutes=max_prep_time_minutes
         )
 
+        # Calculate ingredient matching score for each recipe
+        for recipe in recommendations.recipes:
+
+            available_count = len(recipe.ingredients_used)
+            missing_count = len(recipe.missing_ingredients)
+
+            total_count = available_count + missing_count
+
+            if total_count > 0:
+                recipe.matching_score = round(
+                    (available_count / total_count) * 100,
+                    2
+                )
+            else:
+                recipe.matching_score = 0
+
         # Step 6: Save generated recipes to history
         for recipe in recommendations.recipes:
 

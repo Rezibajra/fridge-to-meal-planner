@@ -109,6 +109,18 @@ class GeminiService:
         6. Do not exceed the requested preparation time.
         7. Provide clear, step-by-step cooking instructions.
         8. If no suitable recipe can be generated, return an empty recipe list.
+
+        Recipe recommendation priorities:
+        - Prioritize recipes that use a high proportion of the available ingredients.
+        - Prefer recipes that require fewer missing ingredients.
+        - Give higher priority to recipes that can be prepared almost entirely
+        using the available inventory.
+        - Clearly distinguish between available and missing ingredients.
+        - Never classify a missing ingredient as available.
+        - Avoid recipes requiring several additional ingredients.
+        - Rank recipes from the best inventory match to the weakest match.
+        - Consider practical combinations of ingredients rather than forcing
+        every available ingredient into a recipe.
         """
 
         interaction = self.client.interactions.create(
