@@ -4,6 +4,7 @@ from app.routes import gemini, ingredients, recipes, meal_planner
 
 from app.database import engine, Base
 from app.models.ingredient import Ingredient
+from app.models.recipe import RecipeHistory
 
 # Create database tables
 Base.metadata.create_all(bind=engine)

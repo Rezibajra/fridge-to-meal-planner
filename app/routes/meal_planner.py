@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.ingredient import Ingredient as IngredientModel
 from app.schemas.recipe import MealPlanResponse
+from app.models.recipe import RecipeHistory
 from app.services.gemini_service import GeminiService
 from sqlalchemy import func
+from datetime import date
 
 router = APIRouter(
     prefix="/meal-planner",
@@ -103,7 +105,39 @@ async def create_meal_plan(
 
         db.flush()
 
-        # Step 4: Generate recipes
+        # Step 4: Retrieve available ingredients from database
+        available_inventory = db.query(IngredientModel).filter(
+            (
+                IngredientModel.quantity_value.is_(None)
+                | (IngredientModel.quantity_value > 0)
+            ),
+            (
+                IngredientModel.expiry_date.is_(None)
+                | (IngredientModel.expiry_date >= date.today())
+            )
+        ).all()
+
+
+        # Prepare ingredients for Gemini
+        available_ingredients = []
+
+        for ingredient in available_inventory:
+
+            quantity_info = ingredient.quantity
+
+            if ingredient.quantity_value is not None:
+                quantity_info = (
+                    f"{ingredient.quantity_value:g} "
+                    f"{ingredient.quantity_unit or ''}"
+                ).strip()
+
+            available_ingredients.append({
+                "name": ingredient.name,
+                "quantity": quantity_info
+            })
+
+
+        # Step 5: Generate recipes using saved inventory
         recommendations = gemini.generate_recipes(
             ingredients=available_ingredients,
             dietary_preferences=dietary_preferences,
@@ -111,10 +145,24 @@ async def create_meal_plan(
             max_prep_time_minutes=max_prep_time_minutes
         )
 
-        # Step 5: Commit database changes
+        # Step 6: Save generated recipes to history
+        for recipe in recommendations.recipes:
+
+            saved_recipe = RecipeHistory(
+                recipe_name=recipe.recipe_name,
+                description=recipe.description,
+                prep_time_minutes=recipe.prep_time_minutes,
+                servings=recipe.servings,
+                ingredients_used=recipe.ingredients_used,
+                missing_ingredients=recipe.missing_ingredients,
+                instructions=recipe.instructions
+            )
+
+            db.add(saved_recipe)
+
         db.commit()
 
-        # Step 6: Return complete meal plan
+        # Step 7: Return complete meal plan
         return {
             "detected_ingredients": extraction.ingredients,
             "recipes": recommendations.recipes
