@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.routes import gemini, ingredients
+from app.routes import gemini, ingredients, recipes, meal_planner
 
 from app.database import engine, Base
 from app.models.ingredient import Ingredient
@@ -32,3 +32,5 @@ def health_check():
 
 app.include_router(gemini.router)
 app.include_router(ingredients.router)
+app.include_router(recipes.router)
+app.include_router(meal_planner.router)

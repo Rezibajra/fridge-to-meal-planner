@@ -4,7 +4,7 @@ from google import genai
 
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
 from app.schemas.ingredient import IngredientExtraction
-
+from app.schemas.recipe import RecipeRecommendations
 
 class GeminiService:
 
@@ -77,3 +77,51 @@ class GeminiService:
         )
 
         return result
+
+    def generate_recipes(
+        self,
+        ingredients: list,
+        dietary_preferences: list,
+        servings: int,
+        max_prep_time_minutes: int = None
+    ):
+        prompt = f"""
+        You are an intelligent meal planning assistant.
+
+        Available refrigerator ingredients:
+        {ingredients}
+
+        Dietary preferences:
+        {dietary_preferences}
+
+        Number of servings:
+        {servings}
+
+        Maximum preparation time:
+        {max_prep_time_minutes or "No limit"} minutes.
+
+        Instructions:
+        1. Recommend up to 5 practical recipes.
+        2. Prioritize recipes using available ingredients.
+        3. Clearly identify ingredients that are missing.
+        4. Never claim an unavailable ingredient is available.
+        5. Respect the dietary preferences.
+        6. Do not exceed the requested preparation time.
+        7. Provide clear, step-by-step cooking instructions.
+        8. If no suitable recipe can be generated, return an empty recipe list.
+        """
+
+        interaction = self.client.interactions.create(
+            model=GEMINI_MODEL,
+            input=prompt,
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": RecipeRecommendations.model_json_schema()
+            },
+            store=False
+        )
+
+        return RecipeRecommendations.model_validate_json(
+            interaction.output_text
+        )

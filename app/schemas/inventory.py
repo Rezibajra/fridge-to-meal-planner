@@ -18,6 +18,7 @@ class IngredientUpdate(BaseModel):
     quantity_unit: Optional[str] = Field(default=None, max_length=30)
     condition: Optional[str] = None
     low_stock_threshold: Optional[float] = Field(default=None, gt=0)
+    expiry_date: Optional[date] = None
 
 class IngredientResponse(BaseModel):
     id: int
@@ -29,6 +30,7 @@ class IngredientResponse(BaseModel):
     condition: str
     source: str
     low_stock_threshold: Optional[float]
+    expiry_date: Optional[date]
     model_config = ConfigDict(from_attributes=True)
 
 
