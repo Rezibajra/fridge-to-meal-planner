@@ -52,7 +52,9 @@ def recommend_recipes(
 
         available_ingredients.append({
             "name": ingredient.name,
-            "quantity": quantity_info
+            "quantity": quantity_info,
+            "quantity_value": ingredient.quantity_value,
+            "quantity_unit": ingredient.quantity_unit
         })
 
     # Step 3: Generate recipe recommendations
@@ -146,14 +148,13 @@ def update_recipe_favorite(
 
     return {
         "message": "Recipe favorite status updated successfully",
-        "recipe_id": recipe_id,
-        "is_favorite": recipe.is_favorite
+        "recipe": RecipeHistoryResponse.model_validate(recipe).model_dump()
     }
 
 @router.get("/favorites", response_model=list[RecipeHistoryResponse])
 def get_favorite_recipes(db: Session = Depends(get_db)):
     favorite_recipes = db.query(RecipeHistory).filter(
-        RecipeHistory.is_favorite == True
+        RecipeHistory.is_favorite.is_(True)
     ).order_by(
         RecipeHistory.created_at.desc()
     ).all()

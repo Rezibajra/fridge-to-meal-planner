@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, JSON
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, JSON, Float
 from sqlalchemy.sql import func
 
 from app.database import Base
@@ -18,7 +18,10 @@ class RecipeHistory(Base):
     ingredients_used = Column(JSON, nullable=False)
     missing_ingredients = Column(JSON, nullable=False)
     instructions = Column(JSON, nullable=False)
-
+    required_ingredients = Column(JSON, nullable=False, default=list)
+    insufficient_ingredients = Column(JSON, nullable=False, default=list)
+    quantity_unknown_ingredients = Column(JSON, nullable=False, default=list)
+    matching_score = Column(Float, nullable=False, default=0)
     is_favorite = Column(Boolean, default=False, nullable=False)
 
     created_at = Column(

@@ -1,21 +1,15 @@
 from pydantic import BaseModel, Field
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 
 class Ingredient(BaseModel):
-    name: str = Field(
-        description="Name of the detected ingredient"
-    )
+    name: str
+    quantity: str
 
-    quantity: str = Field(
-        description="Estimated quantity of the ingredient"
-    )
+    quantity_value: Optional[float] = None
+    quantity_unit: Optional[str] = None
 
-    confidence: float = Field(
-        ge=0,
-        le=1,
-        description="Confidence score between 0 and 1"
-    )
+    confidence: float = Field(ge=0, le=1)
 
     condition: Literal[
         "Fresh",

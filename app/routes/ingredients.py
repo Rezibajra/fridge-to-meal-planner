@@ -5,7 +5,7 @@ from fastapi import (
     HTTPException,
     Depends
 )
-
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -40,7 +40,6 @@ ALLOWED_TYPES = [
 # ---------------------------------
 # 1. Extract ingredients from image
 # ---------------------------------
-
 @router.post("/extract")
 async def extract_ingredients(
     image: UploadFile = File(...),
@@ -82,24 +81,62 @@ async def extract_ingredients(
                 detail="Ingredient extraction failed. Please try again."
             )
 
-        # Step 2: Convert AI results into database records
-        db_ingredients = [
-            IngredientModel(
-                name=item.name,
-                quantity=item.quantity,
-                confidence=item.confidence,
-                condition=item.condition,
-                source="ai"
-            )
-            for item in result.ingredients
-        ]
+        # Step 2: Synchronize extracted ingredients with inventory
+        saved_ingredients = []
+        seen_names = set()
 
-        # Step 3: Save ingredients to SQLite
+        for item in result.ingredients:
+
+            ingredient_name = item.name.strip()
+            normalized_name = ingredient_name.lower()
+
+            # Skip empty names and duplicates within the same image
+            if not normalized_name or normalized_name in seen_names:
+                continue
+
+            seen_names.add(normalized_name)
+
+            # Check whether ingredient already exists
+            existing_ingredient = db.query(IngredientModel).filter(
+                func.lower(func.trim(IngredientModel.name))
+                == normalized_name
+            ).first()
+
+            if existing_ingredient:
+
+                # Update AI-generated records only
+                if existing_ingredient.source == "ai":
+
+                    existing_ingredient.quantity = item.quantity
+                    existing_ingredient.quantity_value = item.quantity_value
+                    existing_ingredient.quantity_unit = item.quantity_unit
+                    existing_ingredient.confidence = item.confidence
+                    existing_ingredient.condition = item.condition
+
+                # Preserve manually entered records
+                saved_ingredients.append(existing_ingredient)
+
+            else:
+
+                # Create a new AI-generated ingredient
+                new_ingredient = IngredientModel(
+                    name=ingredient_name,
+                    quantity=item.quantity,
+                    quantity_value=item.quantity_value,
+                    quantity_unit=item.quantity_unit,
+                    confidence=item.confidence,
+                    condition=item.condition,
+                    source="ai"
+                )
+
+                db.add(new_ingredient)
+                saved_ingredients.append(new_ingredient)
+
+        # Step 3: Save changes to SQLite
         try:
-            db.add_all(db_ingredients)
             db.commit()
 
-            for ingredient in db_ingredients:
+            for ingredient in saved_ingredients:
                 db.refresh(ingredient)
 
         except SQLAlchemyError:
@@ -109,13 +146,13 @@ async def extract_ingredients(
                 detail="Failed to save ingredients to the database."
             )
 
-        # Step 4: Return saved ingredients
+        # Step 4: Return synchronized ingredients
         return {
             "status": "success",
-            "message": "Ingredients extracted and saved successfully.",
+            "message": "Ingredients extracted and synchronized successfully.",
             "ingredients": [
                 IngredientResponse.model_validate(item).model_dump()
-                for item in db_ingredients
+                for item in saved_ingredients
             ]
         }
 
@@ -307,7 +344,7 @@ def consume_ingredient(
             detail="Ingredient not found."
         )
 
-    # Check whether quantity is available
+    # Check whether numeric quantity is available
     if ingredient.quantity_value is None:
         raise HTTPException(
             status_code=400,
@@ -321,16 +358,22 @@ def consume_ingredient(
             detail="Insufficient ingredient quantity."
         )
 
-    # Reduce available quantity
-    ingredient.quantity_value -= data.quantity_used
-
-    # Update the display quantity
-    unit = ingredient.quantity_unit or ""
-    ingredient.quantity = (
-        f"{ingredient.quantity_value:g} {unit}".strip()
-    )
-
     try:
+        # Reduce available quantity
+        remaining_quantity = round(
+            ingredient.quantity_value - data.quantity_used,
+            3
+        )
+
+        ingredient.quantity_value = max(remaining_quantity, 0)
+
+        # Update readable quantity
+        unit = ingredient.quantity_unit or ""
+
+        ingredient.quantity = (
+            f"{ingredient.quantity_value:g} {unit}".strip()
+        )
+
         db.commit()
         db.refresh(ingredient)
 

@@ -45,10 +45,28 @@ class GeminiService:
         1. Identify only ingredients that are actually visible.
         2. Do not invent or assume hidden ingredients.
         3. Estimate quantities only when reasonably possible.
-        4. Use Unknown when quantity cannot be estimated.
-        5. Use Unknown when condition cannot be determined.
-        6. Assign a confidence score between 0 and 1.
-        7. If no ingredients are identifiable, return an empty list.
+        4. Return the estimated quantity in the existing quantity field
+        as a readable description.
+        5. Return quantity_value as a numeric value whenever the
+        quantity can be reasonably estimated.
+        6. Return quantity_unit using standardized units:
+        - g for grams
+        - kg for kilograms
+        - ml for millilitres
+        - l for litres
+        - pieces for countable items
+        7. If the quantity cannot be reasonably estimated,
+        return null for both quantity_value and quantity_unit.
+        8. Do not invent precise measurements from unclear images.
+        9. Use Unknown when condition cannot be determined.
+        10. Assign a confidence score between 0 and 1.
+        11. If no ingredients are identifiable, return an empty list.
+
+        Important:
+        - quantity must remain a readable string.
+        - quantity_value must be numeric, not a string.
+        - quantity_unit must use the standardized units above.
+        - Ensure quantity_value and quantity_unit are consistent.
         """
 
         interaction = self.client.interactions.create(
@@ -109,7 +127,32 @@ class GeminiService:
         6. Do not exceed the requested preparation time.
         7. Provide clear, step-by-step cooking instructions.
         8. If no suitable recipe can be generated, return an empty recipe list.
+        9. Populate the required_ingredients field with every ingredient
+        needed to prepare the recipe.
 
+        10. For each required ingredient, provide:
+            - name: Ingredient name.
+            - quantity_value: Numeric quantity required.
+            - quantity_unit: Standardized unit.
+
+        11. Use standardized units:
+            - g for grams
+            - kg for kilograms
+            - ml for millilitres
+            - l for litres
+            - pieces for countable ingredients.
+
+        12. Calculate ingredient quantities according to the requested
+            number of servings.
+
+        13. Include all cooking ingredients, including oil, salt,
+            spices and seasonings.
+
+        14. Use null for quantity_value and quantity_unit if a reliable
+            quantity cannot be determined.
+
+        15. Ensure ingredient names are consistent between
+            required_ingredients, ingredients_used and missing_ingredients.
         Recipe recommendation priorities:
         - Prioritize recipes that use a high proportion of the available ingredients.
         - Prefer recipes that require fewer missing ingredients.
@@ -121,6 +164,17 @@ class GeminiService:
         - Rank recipes from the best inventory match to the weakest match.
         - Consider practical combinations of ingredients rather than forcing
         every available ingredient into a recipe.
+
+        Ingredient quantity requirements:
+        - For every recipe, provide a complete list of required ingredients.
+        - Include the quantity and measurement unit for each ingredient.
+        - Use standard units such as g, kg, ml, l, and pieces.
+        - Provide quantities appropriate for the requested number of servings.
+        - Do not omit ingredients used in the cooking instructions.
+        - Keep required ingredient names consistent with ingredients_used
+        and missing_ingredients.
+        - Populate required_ingredients with the name, quantity_value,
+        and quantity_unit for every ingredient needed by the recipe.
         """
 
         interaction = self.client.interactions.create(
